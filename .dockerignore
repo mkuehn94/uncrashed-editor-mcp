@@ -1,0 +1,16 @@
+# Allowlist: Docker sees only what the build, the tests and the bundle need.
+# Everything else (designs/, virtualenvs, local binaries, out/) stays out of the build context.
+*
+!pyproject.toml
+!README.md
+!uc
+!uc.sh
+!uc.cmd
+!docs
+!scripts
+!src
+!tests
+!native/*.c
+!native/*.h
+**/__pycache__
+**/*.egg-info

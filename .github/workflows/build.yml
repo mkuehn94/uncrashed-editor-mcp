@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag must match the version in pyproject.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml \
+            || { echo "::error::tag $GITHUB_REF_NAME does not match the version in pyproject.toml"; exit 1; }
+
+      # ci/Dockerfile (pinned Debian + zig) runs scripts/ci.sh: compile, test, bundle, checksum.
+      - name: Build, test and bundle
+        run: docker build -f ci/Dockerfile --output out .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: uncrashed-mcp
+          path: out/dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: uncrashed-mcp
+
+      # A draft: it is published by hand, after SHA256SUMS.asc (signed on the maintainer's machine) is attached.
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
+            uncrashed-mcp-*.zip SHA256SUMS
